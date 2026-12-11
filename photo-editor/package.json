@@ -1,0 +1,15 @@
+{
+  "name": "photo-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "dependencies": {
+    "@imgly/background-removal": "1.7.0",
+    "next": "16.5.1",
+    "onnxruntime-web": "1.21.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "stripe": "23.3.0"
+  }
+}
