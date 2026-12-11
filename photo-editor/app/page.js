@@ -103,7 +103,7 @@ export default function Home() {
       link.href = URL.createObjectURL(blob);
       link.download = 'product-photo.jpg';
       link.click();
-      setStatus('Downloaded. $0.10 was added to your next invoice (the estimate updates after a short delay).');
+      setStatus('Downloaded. Images beyond 25 each month cost $0.10 (the estimate updates after a short delay).');
       setTimeout(refresh, 5000);
     } catch (e) {
       setError(e.message);
@@ -116,7 +116,7 @@ export default function Home() {
   return (
     <main>
       <h1>AI Product Photo Editor</h1>
-      <p className="muted">White-background product photos for online sellers. Preview free. $5/month plus $0.10 per downloaded image. No pass, no charge.</p>
+      <p className="muted">White-background product photos for online sellers. Preview free. $5/month includes 25 images. Extra images are $0.10 each. No pass, no charge.</p>
 
       <div className="card">
         {!me && <span>Loading…</span>}
@@ -140,7 +140,7 @@ export default function Home() {
         {result && (
           <>
             <ul>{result.checks.map((c) => <li key={c.label}>{c.ok ? '✅' : '❌'} {c.label}</li>)}</ul>
-            <button onClick={download} disabled={busy || !active || !result.passed}>Download full size ($0.10)</button>
+            <button onClick={download} disabled={busy || !active || !result.passed}>Download full size</button>
             {!active && <p className="muted">Subscribe to download.</p>}
             {!result.passed && <p className="muted">This photo did not pass, so it cannot be charged. Try a larger, clearer one.</p>}
           </>
