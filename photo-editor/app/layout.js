@@ -1,6 +1,6 @@
 import './globals.css';
 
-export const metadata = { title: 'AI Product Photo Editor', description: 'Marketplace-ready product photos, paid per image.' };
+export const metadata = { title: 'Photo Editor', description: 'Studio-quality product photos, in seconds.' };
 
 export default function RootLayout({ children }) {
   return (

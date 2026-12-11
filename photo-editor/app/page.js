@@ -1,54 +1,61 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { checkCutout } from '../lib/image.js';
+import { BACKDROPS, renderStudio } from '../lib/studio.js';
+import { drawExamples } from '../lib/sample.js';
 
-const SIZE = 2000; // square output; the product fills 85% of it
+const SIZE = 2000; // square output
 const INCLUDED = 25;
 
-function render(cutout, box, size, opts) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+function previewUrl(cutout, box, opts) {
+  const canvas = renderStudio(cutout, box, 700, opts);
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, size, size);
-  const scale = (size * 0.85) / Math.max(box.w, box.h);
-  const w = box.w * scale, h = box.h * scale;
-  ctx.imageSmoothingQuality = 'high';
-  if (opts.enhance) ctx.filter = 'brightness(1.04) contrast(1.08) saturate(1.08)';
-  if (opts.shadow) {
-    ctx.shadowColor = 'rgba(0,0,0,0.22)';
-    ctx.shadowBlur = size * 0.03;
-    ctx.shadowOffsetY = size * 0.014;
-  }
-  ctx.drawImage(cutout, box.x, box.y, box.w, box.h, (size - w) / 2, (size - h) / 2, w, h);
-  ctx.filter = 'none';
-  ctx.shadowColor = 'transparent';
-  return canvas;
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.font = 'bold 84px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PREVIEW', 350, 380);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function previewUrl(cutout, box, opts) {
-  const canvas = render(cutout, box, 600, opts);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.font = 'bold 72px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('PREVIEW', 300, 320);
-  return canvas.toDataURL('image/jpeg', 0.8);
+const Tick = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+);
+const Upload = () => (
+  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z" /><path d="M12 12v6M9.5 14.5 12 12l2.5 2.5" /></svg>
+);
+
+function DropZone({ onFile, busy }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      className={`drop ${over ? 'over' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]); }}
+    >
+      <span className="ic"><Upload /></span>
+      <b>Drop your product photo here</b>
+      <small>or <u>browse your files</u> &middot; JPG, PNG or WebP</small>
+      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+    </label>
+  );
 }
 
 export default function Home() {
   const [me, setMe] = useState(null);
   const [before, setBefore] = useState('');
-  const [fileName, setFileName] = useState('');
   const [result, setResult] = useState(null);
   const [preview, setPreview] = useState('');
-  const [opts, setOpts] = useState({ enhance: true, shadow: true });
-  const [split, setSplit] = useState(50);
+  const [opts, setOpts] = useState({ enhance: true, shadow: true, bg: 'white' });
   const [floorUsed, setFloorUsed] = useState(0);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const cutoutRef = useRef(null);
+  const frameRef = useRef(null);
+  const cardRef = useRef(null);
+  const ex1 = useRef(null);
+  const ex2 = useRef(null);
 
   async function refresh() {
     const data = await fetch('/api/me').then((r) => r.json()).catch(() => ({ signedIn: false }));
@@ -70,6 +77,25 @@ export default function Home() {
     if (result?.box && cutoutRef.current) setPreview(previewUrl(cutoutRef.current, result.box, opts));
   }, [result, opts]);
 
+  // The Finishing panel is as tall as the pictures.
+  useLayoutEffect(() => {
+    const frame = frameRef.current, card = cardRef.current;
+    if (!frame || !card) return;
+    const sync = () => { if (frame.offsetHeight) card.style.height = frame.offsetHeight + 'px'; };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  });
+
+  const active = me?.access === 'active';
+  const waiting = me?.access === 'waiting';
+  const view = !me ? 'loading' : before ? 'edit' : active ? 'empty' : 'land';
+
+  // Small example on the first screen.
+  useEffect(() => {
+    if (view === 'land' && ex1.current && ex2.current) drawExamples(ex1.current, ex2.current);
+  }, [view]);
+
   async function subscribe() {
     setError('');
     const data = await fetch('/api/checkout', { method: 'POST' }).then((r) => r.json()).catch(() => ({}));
@@ -77,13 +103,10 @@ export default function Home() {
     else setError(data.error || 'Could not start checkout.');
   }
 
-  async function onFile(event) {
-    const file = event.target.files?.[0];
+  async function onFile(file) {
     if (!file) return;
-    setError(''); setResult(null); setPreview(''); setBusy(true);
+    setError(''); setStatus(''); setResult(null); setPreview(''); setBusy(true);
     setBefore(URL.createObjectURL(file));
-    setFileName(file.name);
-    setStatus('Removing background. The first time takes longer while the AI model downloads.');
     try {
       const { removeBackground } = await import('@imgly/background-removal');
       const cutout = await createImageBitmap(await removeBackground(file));
@@ -94,10 +117,8 @@ export default function Home() {
       const report = checkCutout(ctx.getImageData(0, 0, cutout.width, cutout.height).data, cutout.width, cutout.height);
       cutoutRef.current = cutout;
       setResult({ ...report, id: crypto.randomUUID() });
-      setStatus('');
     } catch (e) {
       console.error(e);
-      setStatus('');
       setError('Could not process this photo. Try a JPG or PNG. You were not charged.');
     }
     setBusy(false);
@@ -109,7 +130,7 @@ export default function Home() {
     setError(''); setBusy(true);
     try {
       // Make the file first, bill second: a failed image is never charged.
-      const canvas = render(cutoutRef.current, result.box, SIZE, opts);
+      const canvas = renderStudio(cutoutRef.current, result.box, SIZE, opts);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
       if (!blob) throw new Error('Could not create the file.');
       const res = await fetch('/api/bill', {
@@ -125,8 +146,8 @@ export default function Home() {
       link.click();
       setFloorUsed(used + 1);
       setStatus(used + 1 <= INCLUDED
-        ? `Downloaded. ${INCLUDED - used - 1} of ${INCLUDED} included photos left this month.`
-        : 'Downloaded. This photo costs $0.10 (beyond the 25 included).');
+        ? `Downloaded. ${INCLUDED - used - 1} included photos left this month.`
+        : 'Downloaded. This extra photo costs $0.10.');
       setTimeout(refresh, 5000);
     } catch (e) {
       setError(e.message);
@@ -134,87 +155,120 @@ export default function Home() {
     setBusy(false);
   }
 
-  const active = me?.access === 'active';
   const percent = Math.min(100, Math.round((used / INCLUDED) * 100));
   const initials = (me?.email || 'U').slice(0, 2).toUpperCase();
+  const passedCount = result ? result.checks.filter((c) => c.ok).length : 0;
 
   return (
-    <div className="shell">
-      <header className="top">
-        <div className="brand">
-          <span className="logo">&#10022;</span>
-          <div><b>Photo Editor</b><small>Product photos, ready to sell</small></div>
-        </div>
-        <div className="top-right">
-          {active && <span className="pill">Subscription active</span>}
-          {me?.signedIn && <span className="avatar" title={me.email}>{initials}</span>}
-        </div>
-      </header>
-
-      <main>
-        <h1>AI Product Photo Editor</h1>
-        <p className="muted">White-background product photos for online sellers. Preview free. $5/month includes 25 images. Extra images are $0.10 each. No pass, no charge.</p>
-
-        {!me && <div className="card"><span>Loading…</span></div>}
-        {me && !me.signedIn && <div className="card cta"><div><b>Start with a $5 subscription</b><p className="muted">25 photos a month are included.</p></div><button onClick={subscribe}>Subscribe for $5/month</button></div>}
-        {me?.access === 'waiting' && <div className="card"><span>Payment received. Waiting for Stripe to confirm…</span></div>}
-        {me?.access === 'locked' && <div className="card cta"><div><b>Your subscription is not active.</b></div><button onClick={subscribe}>Subscribe again</button></div>}
-        {active && me.nextInvoice && <div className="card slim">Next invoice estimate: <b>${me.nextInvoice}</b></div>}
-
-        <label className={`drop ${busy ? 'is-busy' : ''}`}>
-          <span className="drop-icon">&#8679;</span>
-          <span className="drop-text"><b>{fileName || 'Upload a product photo'}</b><small>{fileName ? 'Click to replace the photo' : 'JPG, PNG or WebP'}</small></span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} disabled={busy} />
-        </label>
-
-        {status && <p className="muted note">{status}</p>}
-        {error && <p className="error note">{error}</p>}
-
-        {before && (
-          <div className="grid">
-            <section className="panel">
-              <div className="panel-head"><b>Preview</b><small>Drag to compare</small></div>
-              <div className="compare">
-                <img className="layer" src={before} alt="Your original photo" />
-                {preview ? (
-                  <div className="layer after" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
-                    <img src={preview} alt="Edited preview" />
-                  </div>
-                ) : <div className="layer wait">{busy ? 'Working…' : 'No result'}</div>}
-                {preview && <><span className="tag t-before">Before</span><span className="tag t-after">After</span><div className="bar" style={{ left: `${split}%` }}><i>&#8596;</i></div></>}
-              </div>
-              {preview && <input className="range" type="range" min="0" max="100" value={split} onChange={(e) => setSplit(+e.target.value)} aria-label="Compare before and after" />}
-            </section>
-
-            <div className="side">
-              {result && (
-                <section className="panel">
-                  <p className="cap">Quality checks</p>
-                  <ul>{result.checks.map((c) => <li key={c.label}><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓' : '✕'}</span> {c.label}</li>)}</ul>
-                </section>
-              )}
-              {result && (
-                <section className="panel">
-                  <p className="cap">Finishing</p>
-                  <button type="button" className="tog" onClick={() => setOpts({ ...opts, enhance: !opts.enhance })}><span>Enhance colours</span><span className={`sw ${opts.enhance ? 'on' : ''}`}><i /></span></button>
-                  <button type="button" className="tog" onClick={() => setOpts({ ...opts, shadow: !opts.shadow })}><span>Soft shadow</span><span className={`sw ${opts.shadow ? 'on' : ''}`}><i /></span></button>
-                  <div className="tog static"><span>Background</span><span className="chip">Pure white</span></div>
-                </section>
-              )}
-              {result && (
-                <section className="panel strong">
-                  <div className="meter-head"><b>This month</b><small>{used} of {INCLUDED} photos used</small></div>
-                  <div className="meter"><div style={{ width: `${percent}%` }} /></div>
-                  <p className="muted small">$5 a month includes 25 photos. After that, $0.10 each.</p>
-                  <button className="primary" onClick={download} disabled={busy || !active || !result.passed}>Download full size</button>
-                  {!active && <p className="muted small">Subscribe to download.</p>}
-                  {!result.passed && <p className="muted small">This photo did not pass, so it cannot be charged. Try a larger, clearer one.</p>}
-                </section>
-              )}
-            </div>
+    <>
+      <header className="nav">
+        <div className="brand"><span className="dot" />Photo Editor</div>
+        {active && (
+          <div className="status">
+            <span>Subscription active &middot; <b>{Math.max(0, INCLUDED - used)}</b> of {INCLUDED} photos left</span>
+            <span className="avatar" title={me.email}>{initials}</span>
           </div>
         )}
-      </main>
-    </div>
+      </header>
+
+      {view === 'land' && (
+        <section className="view v-land">
+          <div className="col">
+            <p className="eyebrow">FOR ONLINE SELLERS</p>
+            <h1 className="serif">Studio-quality product photos, in seconds.</h1>
+            <p className="lead">Upload a photo and get it back as a studio shot: soft lighting, a clean backdrop and a natural shadow. Ready for your shop.</p>
+            <DropZone onFile={onFile} busy={busy} />
+            <p className="hint">See your result before you subscribe. Pay only to download.</p>
+            {error && <p className="error">{error}</p>}
+          </div>
+          <div className="card">
+            <div className="ex">
+              <div><canvas ref={ex1} width="300" height="300" /><span>Original</span></div>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A29C8E" strokeWidth="2" strokeLinecap="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+              <div><canvas ref={ex2} width="300" height="300" /><span className="g">Studio result</span></div>
+            </div>
+            <p className="cap">MONTHLY PLAN</p>
+            <p className="price"><b className="serif">$5</b><span> per month</span></p>
+            <div className="ft"><Tick />25 full-size photos every month</div>
+            <div className="ft"><Tick />Extra photos at $0.10 each</div>
+            <div className="ft"><Tick />Studio backdrop and enhanced colours</div>
+            <div style={{ marginTop: 'auto' }}>
+              <button className="btn-green" onClick={subscribe} disabled={waiting}>
+                {waiting ? 'Payment received. Confirming…' : me?.access === 'locked' ? 'Subscribe again for $5/month' : 'Subscribe for $5/month'}
+              </button>
+              <p className="secure">Secure card payment by Stripe</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {view === 'empty' && (
+        <section className="view v-empty">
+          <div className="col">
+            <h1 className="serif">Studio-quality product photos, in seconds.</h1>
+            <DropZone onFile={onFile} busy={busy} />
+            {error && <p className="error">{error}</p>}
+          </div>
+          <div className="card steps">
+            <p className="cap" style={{ marginBottom: 12 }}>HOW IT WORKS</p>
+            <div className="s"><span className="n">1</span><div><b>Upload</b><small>Any product photo</small></div></div>
+            <div className="s"><span className="n">2</span><div><b>Review</b><small>Studio backdrop and shadow</small></div></div>
+            <div className="s"><span className="n">3</span><div><b>Download</b><small>Full size, ready to sell</small></div></div>
+          </div>
+        </section>
+      )}
+
+      {view === 'edit' && (
+        <section className="view v-edit">
+          <div className="col">
+            <div className="pair">
+              <div className="pane">
+                <div className="pcap"><i>01</i><b>Original</b><em /><label>Replace<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} /></label></div>
+                <div className="frame" ref={frameRef}><img className="o" src={before} alt="Your original photo" /></div>
+              </div>
+              <div className="pane">
+                <div className="pcap"><i>02</i><b>Studio result</b><em /></div>
+                <div className="frame">
+                  {preview && <img className="r" src={preview} alt="Studio result preview" />}
+                  {!preview && <div className="wait">{busy ? 'Removing the background. The first time takes longer while the AI model downloads.' : error || 'No result'}</div>}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card" ref={cardRef}>
+            <p className="cap" style={{ marginBottom: 14 }}>FINISHING</p>
+            <button type="button" className={`opt ${opts.enhance ? 'on' : ''}`} onClick={() => setOpts({ ...opts, enhance: !opts.enhance })}><span>Enhance colours</span><span className="sw" /></button>
+            <button type="button" className={`opt ${opts.shadow ? 'on' : ''}`} onClick={() => setOpts({ ...opts, shadow: !opts.shadow })}><span>Soft shadow</span><span className="sw" /></button>
+            <p className="cap sec" style={{ marginBottom: 10 }}>STUDIO BACKDROP</p>
+            <div className="sws">
+              {Object.entries(BACKDROPS).map(([key, b]) => (
+                <button key={key} type="button" title={b.name} aria-label={b.name} className={`swb ${opts.bg === key ? 'on' : ''}`} style={{ background: `linear-gradient(${b.top}, ${b.bottom})` }} onClick={() => setOpts({ ...opts, bg: key })} />
+              ))}
+            </div>
+            {result && (
+              <>
+                <p className={`okline sec ${result.passed ? '' : 'bad'}`}>{result.passed && <Tick />}<span>{passedCount} of {result.checks.length} quality checks passed</span></p>
+                {!result.passed && <p className="note">Try a larger, clearer photo. A photo that does not pass cannot be charged.</p>}
+              </>
+            )}
+            <div style={{ marginTop: 'auto' }}>
+              <div className="hr" />
+              {active && (
+                <>
+                  <div className="meter"><div style={{ width: `${percent}%` }} /></div>
+                  <p className="small" style={{ marginBottom: 14 }}>{Math.min(used, INCLUDED)} of {INCLUDED} included photos used</p>
+                </>
+              )}
+              <button className="btn-green" onClick={active ? download : subscribe} disabled={busy || waiting || (active && !result?.passed)}>
+                {active ? 'Download full size' : waiting ? 'Confirming payment…' : 'Subscribe to download'}
+              </button>
+              {error && result && <p className="error">{error}</p>}
+              {status && <p className="note">{status}</p>}
+            </div>
+          </div>
+        </section>
+      )}
+    </>
   );
 }
