@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 
 // Price IDs are not secret. These are your Sandbox prices.
 export const BASE_PRICE = 'price_1UlWCDSk29Cy7X6xTq0Ppm04';   // $5 per month
-export const IMAGE_PRICE = 'price_1UlWDpSk29Cy7X6x119XOFbm';  // $0.10 per image
+export const IMAGE_PRICE = 'price_1UlXiwSk29Cy7X6x9eqIRAGv';  // $0.10 per image
 export const METER_EVENT = 'images_processed';
 export const COOKIE = 'pe_customer';
 
