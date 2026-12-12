@@ -270,10 +270,10 @@ export default function Home() {
             {active && (
               <div className="ai">
                 <select value={aiStyle} onChange={(e) => setAiStyle(e.target.value)} disabled={aiBusy} aria-label="AI backdrop style">
-                  <option value="marble">Marble counter</option>
-                  <option value="wood">Wood table</option>
-                  <option value="studio">Soft studio</option>
-                  <option value="garden">Sunny garden</option>
+                  <option value="marble">Marble</option>
+                  <option value="wood">Wood</option>
+                  <option value="studio">Studio</option>
+                  <option value="garden">Garden</option>
                 </select>
                 <button type="button" className={opts.bg === 'ai' ? 'on' : ''} onClick={aiBackdrop} disabled={aiBusy || !result}>{aiBusy ? 'Making…' : '✨ AI backdrop'}</button>
               </div>
