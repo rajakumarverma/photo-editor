@@ -51,8 +51,6 @@ export default function Home() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [aiStyle, setAiStyle] = useState('marble');
-  const [aiBusy, setAiBusy] = useState(false);
   const cutoutRef = useRef(null);
   const frameRef = useRef(null);
   const cardRef = useRef(null);
@@ -124,25 +122,6 @@ export default function Home() {
       setError('Could not process this photo. Try a JPG or PNG. You were not charged.');
     }
     setBusy(false);
-  }
-
-  async function aiBackdrop() {
-    setError(''); setAiBusy(true);
-    try {
-      const res = await fetch('/api/ai-backdrop', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ style: aiStyle }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'The AI could not make a backdrop.');
-      const img = new Image();
-      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('Could not load the AI picture.')); img.src = data.image; });
-      setOpts((o) => ({ ...o, bg: 'ai', ai: img }));
-    } catch (e) {
-      setError(e.message);
-    }
-    setAiBusy(false);
   }
 
   const used = Math.max(me?.used ?? 0, floorUsed);
@@ -267,17 +246,6 @@ export default function Home() {
                 <button key={key} type="button" title={b.name} aria-label={b.name} className={`swb ${opts.bg === key ? 'on' : ''}`} style={{ background: `linear-gradient(${b.top}, ${b.bottom})` }} onClick={() => setOpts({ ...opts, bg: key })} />
               ))}
             </div>
-            {active && (
-              <div className="ai">
-                <select value={aiStyle} onChange={(e) => setAiStyle(e.target.value)} disabled={aiBusy} aria-label="AI backdrop style">
-                  <option value="marble">Marble</option>
-                  <option value="wood">Wood</option>
-                  <option value="studio">Studio</option>
-                  <option value="garden">Garden</option>
-                </select>
-                <button type="button" className={opts.bg === 'ai' ? 'on' : ''} onClick={aiBackdrop} disabled={aiBusy || !result}>{aiBusy ? 'Making…' : '✨ AI backdrop'}</button>
-              </div>
-            )}
             {result && (
               <>
                 <p className={`okline sec ${result.passed ? '' : 'bad'}`}>{result.passed && <Tick />}<span>{passedCount} of {result.checks.length} quality checks passed</span></p>
