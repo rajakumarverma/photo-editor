@@ -29,7 +29,11 @@ export async function makeBackdrop(style, token, fetchImpl = fetch) {
     if (res.status === 402) return { status: 502, error: 'The free AI credit is used up for this month.' };
     if (res.status === 429 || res.status === 503) return { status: 502, error: 'The AI is busy. Try again in a minute.' };
     const type = res.headers.get('content-type') || '';
-    if (!res.ok || !type.startsWith('image/')) return { status: 502, error: 'The AI could not make a backdrop. Try again.' };
+    if (!res.ok || !type.startsWith('image/')) {
+      const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+      console.error('Hugging Face error', res.status, MODEL, detail);
+      return { status: 502, error: `The AI could not make a backdrop (code ${res.status}). ${detail}`.trim() };
+    }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length < 1000 || buf.length > MAX_BYTES) return { status: 502, error: 'The AI returned a bad picture. Try again.' };
     return { status: 200, image: `data:${type.split(';')[0]};base64,${buf.toString('base64')}` };
