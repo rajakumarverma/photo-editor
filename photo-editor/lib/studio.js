@@ -6,7 +6,13 @@ export const BACKDROPS = {
   sage: { name: 'Sage', top: '#eef3ee', bottom: '#c5d5c8' },
 };
 
-export function drawBackdrop(ctx, size, key) {
+export function drawBackdrop(ctx, size, key, ai) {
+  if (key === 'ai' && ai) {
+    const side = Math.min(ai.width, ai.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(ai, (ai.width - side) / 2, (ai.height - side) / 2, side, side, 0, 0, size, size);
+    return;
+  }
   const c = BACKDROPS[key] || BACKDROPS.white;
   const grad = ctx.createLinearGradient(0, 0, 0, size);
   grad.addColorStop(0, c.top);
@@ -25,7 +31,7 @@ export function renderStudio(cutout, box, size, opts) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
-  drawBackdrop(ctx, size, opts.bg);
+  drawBackdrop(ctx, size, opts.bg, opts.ai);
   const scale = (size * 0.74) / Math.max(box.w, box.h);
   const w = box.w * scale, h = box.h * scale;
   const x = (size - w) / 2, y = (size - h) / 2 - size * 0.02;
